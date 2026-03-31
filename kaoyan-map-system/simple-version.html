@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>考研高校地图系统 - 简易版</title>
+  
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+      min-height: 100vh;
+    }
+
+    .header {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      padding: 24px 40px;
+      box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
+    }
+
+    .header h1 {
+      margin: 0;
+      font-size: 28px;
+    }
+
+    .subtitle {
+      margin-top: 8px;
+      opacity: 0.9;
+      font-size: 14px;
+    }
+
+    .container {
+      display: flex;
+      gap: 20px;
+      padding: 20px;
+      height: calc(100vh - 120px);
+    }
+
+    .sidebar {
+      width: 400px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      overflow-y: auto;
+    }
+
+    .panel {
+      background: white;
+      padding: 20px;
+      border-radius: 12px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    }
+
+    .panel h3 {
+      color: #2c3e50;
+      margin-bottom: 16px;
+      font-size: 18px;
+    }
+
+    .filter-buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .filter-btn {
+      padding: 8px 16px;
+      border: 2px solid #e0e0e0;
+      background: white;
+      border-radius: 20px;
+      cursor: pointer;
+      font-size: 14px;
+      color: #666;
+      transition: all 0.3s;
+    }
+
+    .filter-btn:hover {
+      border-color: #667eea;
+      color: #667eea;
+    }
+
+    .filter-btn.active {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      border-color: transparent;
+    }
+
+    .stats {
+      display: flex;
+      gap: 20px;
+      padding-top: 16px;
+      border-top: 2px solid #f0f0f0;
+    }
+
+    .stat-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .stat-label {
+      color: #666;
+      font-size: 14px;
+    }
+
+    .stat-value {
+      font-size: 18px;
+      font-weight: bold;
+      color: #2c3e50;
+    }
+
+    .stat-value.highlight {
+      color: #667eea;
+    }
+
+    .map-container {
+      flex: 1;
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+      position: relative;
+    }
+
+    #map {
+      width: 100%;
+      height: 100%;
+    }
+
+    .info-popup {
+      position: absolute;
+      top: 20px;
+      right: 20px;
+      background: white;
+      padding: 20px;
+      border-radius: 12px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+      max-width: 350px;
+      z-index: 1000;
+      display: none;
+    }
+
+    .info-popup.show {
+      display: block;
+      animation: slideIn 0.3s ease-out;
+    }
+
+    @keyframes slideIn {
+      from {
+        transform: translateX(100%);
+        opacity: 0;
+      }
+      to {
+        transform: translateX(0);
+        opacity: 1;
+      }
+    }
+
+    .close-btn {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      background: #f0f0f0;
+      border: none;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      cursor: pointer;
+      font-size: 20px;
+      color: #666;
+    }
+
+    .close-btn:hover {
+      background: #e0e0e0;
+    }
+
+    .info-popup h3 {
+      color: #2c3e50;
+      margin-bottom: 12px;
+    }
+
+    .info-popup p {
+      margin: 8px 0;
+      color: #555;
+      font-size: 14px;
+    }
+
+    .subject-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .subject-tag {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      padding: 4px 12px;
+      border-radius: 16px;
+      font-size: 12px;
+    }
+
+    .chart-container {
+      width: 100%;
+      height: 300px;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>🎓 考研高校地图系统</h1>
+    <div class="subtitle">探索全国高校，规划考研之路</div>
+  </div>
+
+  <div class="container">
+    <div class="sidebar">
+      <div class="panel">
+        <h3>📚 筛选科目</h3>
+        <div class="filter-buttons" id="filterButtons"></div>
+        <div class="stats">
+          <div class="stat-item">
+            <span class="stat-label">高校总数:</span>
+            <span class="stat-value" id="totalCount">0</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">筛选结果:</span>
+            <span class="stat-value highlight" id="filteredCount">0</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3>📊 高校分布统计</h3>
+        <div class="chart-container" id="chart"></div>
+      </div>
+    </div>
+
+    <div class="map-container">
+      <div id="map"></div>
+      <div class="info-popup" id="infoPopup">
+        <button class="close-btn" onclick="closePopup()">×</button>
+        <h3 id="popupName"></h3>
+        <p id="popupLocation"></p>
+        <p id="popupLevel"></p>
+        <div style="margin-top: 12px;">
+          <strong>考研科目:</strong>
+          <div class="subject-tags" id="popupSubjects"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  
+  <!-- ECharts -->
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+
+  <script>
+    // 高校数据
+    const universities = [
+      {
+        id: 1,
+        name: "清华大学",
+        latitude: 39.9993,
+        longitude: 116.3267,
+        location: "北京市海淀区",
+        level: "985/211/双一流",
+        subjects: ["数学", "英语", "政治", "计算机", "物理"]
+      },
+      {
+        id: 2,
+        name: "北京大学",
+        latitude: 39.9924,
+        longitude: 116.3058,
+        location: "北京市海淀区",
+        level: "985/211/双一流",
+        subjects: ["数学", "英语", "政治", "中文", "历史", "哲学"]
+      },
+      {
+        id: 3,
+        name: "中国人民大学",
+        latitude: 39.9736,
+        longitude: 116.3166,
+        location: "北京市海淀区",
+        level: "985/211/双一流",
+        subjects: ["数学", "英语", "政治", "经济", "管理", "法学"]
+      },
+      {
+        id: 4,
+        name: "北京航空航天大学",
+        latitude: 39.9826,
+        longitude: 116.3508,
+        location: "北京市海淀区",
+        level: "985/211/双一流",
+        subjects: ["数学", "英语", "政治", "计算机", "机械", "自动化"]
+      },
+      {
+        id: 5,
+        name: "复旦大学",
+        latitude: 31.2989,
+        longitude: 121.5012,
+        location: "上海市杨浦区",
+        level: "985/211/双一流",
+        subjects: ["数学", "英语", "政治", "经济", "新闻", "医学"]
+      },
+      {
+        id: 6,
+        name: "上海交通大学",
+        latitude: 31.0234,
+        longitude: 121.4347,
+        location: "上海市闵行区",
+        level: "985/211/双一流",
+        subjects: ["数学", "英语", "政治", "计算机", "机械", "电子"]
+      },
+      {
+        id: 7,
+        name: "浙江大学",
+        latitude: 30.3089,
+        longitude: 120.0823,
+        location: "浙江省杭州市",
+        level: "985/211/双一流",
+        subjects: ["数学", "英语", "政治", "计算机", "控制", "土木"]
+      },
+      {
+        id: 8,
+        name: "南京大学",
+        latitude: 32.0567,
+        longitude: 118.7781,
+        location: "江苏省南京市",
+        level: "985/211/双一流",
+        subjects: ["数学", "英语", "政治", "物理", "化学", "计算机"]
+      },
+      {
+        id: 9,
+        name: "武汉大学",
+        latitude: 30.5414,
+        longitude: 114.3622,
+        location: "湖北省武汉市",
+        level: "985/211/双一流",
+        subjects: ["数学", "英语", "政治", "法学", "新闻", "测绘"]
+      },
+      {
+        id: 10,
+        name: "华中科技大学",
+        latitude: 30.5138,
+        longitude: 114.4208,
+        location: "湖北省武汉市",
+        level: "985/211/双一流",
+        subjects: ["数学", "英语", "政治", "机械", "电气", "计算机"]
+      },
+      {
+        id: 11,
+        name: "中山大学",
+        latitude: 23.0978,
+        longitude: 113.3822,
+        location: "广东省广州市",
+        level: "985/211/双一流",
+        subjects: ["数学", "英语", "政治", "管理", "医学", "哲学"]
+      },
+      {
+        id: 12,
+        name: "西安交通大学",
+        latitude: 34.2392,
+        longitude: 108.9886,
+        location: "陕西省西安市",
+        level: "985/211/双一流",
+        subjects: ["数学", "英语", "政治", "机械", "电气", "管理"]
+      },
+      {
+        id: 13,
+        name: "哈尔滨工业大学",
+        latitude: 45.7422,
+        longitude: 126.6278,
+        location: "黑龙江省哈尔滨市",
+        level: "985/211/双一流",
+        subjects: ["数学", "英语", "政治", "机械", "计算机", "材料"]
+      },
+      {
+        id: 14,
+        name: "四川大学",
+        latitude: 30.6356,
+        longitude: 104.0808,
+        location: "四川省成都市",
+        level: "985/211/双一流",
+        subjects: ["数学", "英语", "政治", "医学", "文学", "工学"]
+      },
+      {
+        id: 15,
+        name: "厦门大学",
+        latitude: 24.4381,
+        longitude: 118.0931,
+        location: "福建省厦门市",
+        level: "985/211/双一流",
+        subjects: ["数学", "英语", "政治", "经济", "会计", "化学"]
+      }
+    ];
+
+    // 状态
+    let selectedSubject = '';
+    let markers = [];
+    let map = null;
+    let chart = null;
+
+    // 获取所有科目
+    function getAllSubjects() {
+      const subjectSet = new Set();
+      universities.forEach(uni => {
+        uni.subjects.forEach(subject => subjectSet.add(subject));
+      });
+      return Array.from(subjectSet).sort();
+    }
+
+    // 筛选高校
+    function getFilteredUniversities() {
+      if (!selectedSubject) {
+        return universities;
+      }
+      return universities.filter(uni => uni.subjects.includes(selectedSubject));
+    }
+
+    // 初始化地图
+    function initMap() {
+      map = L.map('map').setView([35.8617, 104.1954], 4);
+      
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap contributors'
+      }).addTo(map);
+
+      addMarkers(universities);
+    }
+
+    // 添加标记
+    function addMarkers(unis) {
+      // 清除现有标记
+      markers.forEach(marker => marker.remove());
+      markers = [];
+
+      unis.forEach(uni => {
+        const marker = L.marker([uni.latitude, uni.longitude])
+          .addTo(map)
+          .on('click', () => showPopup(uni));
+        markers.push(marker);
+      });
+    }
+
+    // 显示弹窗
+    function showPopup(uni) {
+      document.getElementById('popupName').textContent = uni.name;
+      document.getElementById('popupLocation').textContent = '📍 ' + uni.location;
+      document.getElementById('popupLevel').textContent = '🏆 ' + uni.level;
+      
+      const subjectsDiv = document.getElementById('popupSubjects');
+      subjectsDiv.innerHTML = uni.subjects
+        .map(s => `<span class="subject-tag">${s}</span>`)
+        .join('');
+      
+      document.getElementById('infoPopup').classList.add('show');
+      
+      map.flyTo([uni.latitude, uni.longitude], 12, { duration: 1.5 });
+    }
+
+    // 关闭弹窗
+    function closePopup() {
+      document.getElementById('infoPopup').classList.remove('show');
+    }
+
+    // 初始化筛选按钮
+    function initFilterButtons() {
+      const container = document.getElementById('filterButtons');
+      const subjects = ['全部', ...getAllSubjects()];
+      
+      container.innerHTML = subjects.map(subject => `
+        <button 
+          class="filter-btn ${subject === '全部' ? 'active' : ''}"
+          onclick="filterBySubject('${subject}')"
+        >
+          ${subject}
+        </button>
+      `).join('');
+      
+      updateStats();
+    }
+
+    // 筛选科目
+    function filterBySubject(subject) {
+      selectedSubject = subject === '全部' ? '' : subject;
+      
+      // 更新按钮状态
+      document.querySelectorAll('.filter-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.textContent === (subject || '全部'));
+      });
+      
+      // 更新地图
+      const filtered = getFilteredUniversities();
+      addMarkers(filtered);
+      
+      // 更新图表
+      updateChart(filtered);
+      
+      // 更新统计
+      updateStats();
+    }
+
+    // 更新统计
+    function updateStats() {
+      const filtered = getFilteredUniversities();
+      document.getElementById('totalCount').textContent = universities.length;
+      document.getElementById('filteredCount').textContent = filtered.length;
+    }
+
+    // 初始化图表
+    function initChart() {
+      chart = echarts.init(document.getElementById('chart'));
+      updateChart(getFilteredUniversities());
+    }
+
+    // 更新图表
+    function updateChart(unis) {
+      const provinceCount = {};
+      unis.forEach(uni => {
+        const province = uni.location.split('省')[0] || uni.location.split('市')[0];
+        provinceCount[province] = (provinceCount[province] || 0) + 1;
+      });
+      
+      const option = {
+        tooltip: { trigger: 'axis' },
+        grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
+        xAxis: {
+          type: 'category',
+          data: Object.keys(provinceCount),
+          axisLabel: { rotate: 45, interval: 0 }
+        },
+        yAxis: { type: 'value', name: '高校数量' },
+        series: [{
+          name: '高校数量',
+          type: 'bar',
+          data: Object.values(provinceCount),
+          itemStyle: {
+            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+              { offset: 0, color: '#667eea' },
+              { offset: 1, color: '#764ba2' }
+            ])
+          }
+        }]
+      };
+      
+      chart.setOption(option);
+    }
+
+    // 窗口大小变化时重新渲染图表
+    window.addEventListener('resize', () => {
+      chart?.resize();
+    });
+
+    // 初始化
+    initMap();
+    initFilterButtons();
+    initChart();
+  </script>
+</body>
+</html>
